@@ -48,7 +48,8 @@ import {
   Users,
   ExternalLink,
   LockKeyhole,
-  DollarSign
+  DollarSign,
+  Plane
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getTourBillingQuantity, getTourPerPersonUnitPrice, getTourPriceSuffix, getTourPricingModel } from "@/lib/tour-pricing";
@@ -1449,13 +1450,13 @@ export default function CheckoutNew() {
           case 'airport_transfer_pricing': {
             const route = data.route || null;
             const vehicle = data.vehicle || null;
-            const routeLabel = route ? `${route.from_location} → ${route.to_location}` : 'Airport transfer';
+            const routeLabel = route ? `${route.from_location} → ${route.to_location}` : 'Airport pick-up/drop-off';
             return {
               title: routeLabel,
               price: Number(data.price || 0),
               currency: data.currency || route?.currency || 'RWF',
               image: vehicle?.image_url,
-              meta: vehicle?.title ? `Airport transfer • ${vehicle.title}` : 'Airport transfer',
+              meta: vehicle?.title ? `Airport pick-up/drop-off • ${vehicle.title}` : 'Airport pick-up/drop-off',
               host_id: vehicle?.created_by || null,
               transport_vehicle_id: data.vehicle_id || null,
             };
@@ -1946,6 +1947,7 @@ export default function CheckoutNew() {
       case 'tour':
       case 'tour_package': return <MapPin className="w-4 h-4" />;
       case 'transport_vehicle': return <Car className="w-4 h-4" />;
+      case 'airport_transfer_pricing': return <Plane className="w-4 h-4" />;
       default: return <ShoppingBag className="w-4 h-4" />;
     }
   };

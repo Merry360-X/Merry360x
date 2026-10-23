@@ -314,7 +314,7 @@ export default function TourDetails() {
     <div className="min-h-screen bg-background">
       <Navbar />
 
-      <div className="container mx-auto px-4 lg:px-8 py-8 pb-28 lg:pb-8 max-w-7xl">
+      <div className="container mx-auto px-4 lg:px-8 py-8 pb-28 max-w-7xl">
         <button
           type="button"
           onClick={() => navigate(-1)}
@@ -872,23 +872,37 @@ export default function TourDetails() {
         </div>
       </div>
 
-      <div className="lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-border/70 bg-background/95 backdrop-blur-xl shadow-[0_-10px_30px_rgba(15,23,42,0.08)]">
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border/70 bg-background/95 backdrop-blur-xl shadow-[0_-10px_30px_rgba(15,23,42,0.08)]">
         <div
-          className="container mx-auto px-4 py-3 flex items-center justify-between gap-3"
-          style={{ paddingBottom: "max(0.9rem, env(safe-area-inset-bottom))" }}
+          className="container mx-auto px-4 lg:px-8 py-3 flex items-center justify-between gap-4"
+          style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
         >
           <div className="min-w-0 leading-tight">
-            <p className="text-2xl font-extrabold tracking-tight text-foreground truncate">
-              {displayMoney(Number(effectiveTourPrice ?? 0), String(normalizedCurrency ?? "RWF"))}
-            </p>
-            <p className="text-sm font-semibold text-muted-foreground">
-              / {getTourPriceSuffix(pricingModel).replace(/^per\s+/i, "")}
-            </p>
+            <div className="flex items-baseline gap-2">
+              <p className="text-xl sm:text-2xl font-extrabold tracking-tight text-foreground truncate">
+                {displayMoney(Number(effectiveTourPrice ?? 0), String(normalizedCurrency ?? "RWF"))}
+              </p>
+              <p className="text-xs sm:text-sm font-semibold text-muted-foreground whitespace-nowrap">
+                / {getTourPriceSuffix(pricingModel).replace(/^per\s+/i, "")}
+              </p>
+            </div>
+            <div className="hidden sm:flex items-center gap-2 text-xs text-muted-foreground mt-0.5 truncate">
+              <span className="truncate max-w-[280px] lg:max-w-[420px] font-medium text-foreground/80">
+                {tour.title}
+              </span>
+            </div>
           </div>
           <Button
-            className="h-12 min-w-[7.75rem] rounded-xl bg-[#ff385c] px-5 text-base font-semibold text-white shadow-sm hover:bg-[#e73353]"
+            className="h-12 min-w-[7.75rem] sm:min-w-[9rem] rounded-xl bg-[#ff385c] px-6 text-base font-semibold text-white shadow-md hover:bg-[#e73353] active:scale-95 transition-all"
             onClick={() => {
-              document.getElementById("tour-booking-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
+              const el = document.getElementById("tour-booking-card");
+              if (el) {
+                el.scrollIntoView({ behavior: "smooth", block: "center" });
+                el.classList.add("ring-2", "ring-[#ff385c]", "ring-offset-2");
+                setTimeout(() => {
+                  el.classList.remove("ring-2", "ring-[#ff385c]", "ring-offset-2");
+                }, 1800);
+              }
             }}
           >
             Book

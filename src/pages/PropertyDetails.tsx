@@ -1570,7 +1570,7 @@ export default function PropertyDetails() {
     <div className="min-h-screen bg-background">
       <Navbar />
 
-      <div className="container mx-auto px-4 lg:px-8 py-10 pb-28 lg:pb-10">
+      <div className="container mx-auto px-4 lg:px-8 py-10 pb-28">
         <div className="flex items-center justify-between gap-4 mb-6">
           <button
             type="button"
@@ -2952,26 +2952,48 @@ export default function PropertyDetails() {
       </div>
 
       {data ? (
-        <div className="lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-border/70 bg-background/95 backdrop-blur-xl shadow-[0_-10px_30px_rgba(15,23,42,0.08)]">
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border/70 bg-background/95 backdrop-blur-xl shadow-[0_-10px_30px_rgba(15,23,42,0.08)]">
           <div
-            className="container mx-auto px-4 py-3 flex items-center justify-between gap-3"
-            style={{ paddingBottom: "max(0.9rem, env(safe-area-inset-bottom))" }}
+            className="container mx-auto px-4 lg:px-8 py-3 flex items-center justify-between gap-4"
+            style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
           >
             <div className="min-w-0 leading-tight">
-              <p className="text-2xl font-extrabold tracking-tight text-foreground truncate">
-                {displayMoney(
-                  Number(isMonthlyOnlyListing ? data.price_per_month ?? 0 : effectiveDisplayPrice),
-                  String(data.currency ?? "RWF")
-                )}
-              </p>
-              <p className="text-sm font-semibold text-muted-foreground">
-                {isMonthlyOnlyListing ? "/ month" : "/ night"}
-              </p>
+              <div className="flex items-baseline gap-2">
+                <p className="text-xl sm:text-2xl font-extrabold tracking-tight text-foreground truncate">
+                  {displayMoney(
+                    Number(isMonthlyOnlyListing ? data.price_per_month ?? 0 : effectiveDisplayPrice),
+                    String(data.currency ?? "RWF")
+                  )}
+                </p>
+                <p className="text-xs sm:text-sm font-semibold text-muted-foreground whitespace-nowrap">
+                  {isMonthlyOnlyListing ? "/ month" : "/ night"}
+                </p>
+              </div>
+              <div className="hidden sm:flex items-center gap-2 text-xs text-muted-foreground mt-0.5 truncate">
+                <span className="truncate max-w-[280px] lg:max-w-[420px] font-medium text-foreground/80">
+                  {data.title}
+                </span>
+                {checkIn && checkOut ? (
+                  <>
+                    <span>•</span>
+                    <span className="text-foreground/70 font-medium">
+                      {format(checkIn, "MMM d")} - {format(checkOut, "MMM d")} ({nights} {nights === 1 ? "night" : "nights"})
+                    </span>
+                  </>
+                ) : null}
+              </div>
             </div>
             <Button
-              className="h-12 min-w-[7.75rem] rounded-xl bg-[#ff385c] px-5 text-base font-semibold text-white shadow-sm hover:bg-[#e73353]"
+              className="h-12 min-w-[7.75rem] sm:min-w-[9rem] rounded-xl bg-[#ff385c] px-6 text-base font-semibold text-white shadow-md hover:bg-[#e73353] active:scale-95 transition-all"
               onClick={() => {
-                document.getElementById("property-booking-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                const el = document.getElementById("property-booking-card");
+                if (el) {
+                  el.scrollIntoView({ behavior: "smooth", block: "center" });
+                  el.classList.add("ring-2", "ring-[#ff385c]", "ring-offset-2");
+                  setTimeout(() => {
+                    el.classList.remove("ring-2", "ring-[#ff385c]", "ring-offset-2");
+                  }, 1800);
+                }
               }}
             >
               Book

@@ -35,7 +35,8 @@ import {
   Clock,
   Pencil,
   Luggage,
-  X
+  X,
+  Plane
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -242,13 +243,13 @@ export default function TripCart() {
           case 'airport_transfer_pricing': {
             const route = data.route || null;
             const vehicle = data.vehicle || null;
-            const routeLabel = route ? `${route.from_location} → ${route.to_location}` : 'Airport transfer';
+            const routeLabel = route ? `${route.from_location} → ${route.to_location}` : 'Airport pick-up/drop-off';
             return {
               title: routeLabel,
               price: Number(data.price || 0),
               currency: data.currency || route?.currency || 'RWF',
               image: vehicle?.image_url,
-              meta: vehicle?.title ? `Airport transfer • ${vehicle.title}` : 'Airport transfer',
+              meta: vehicle?.title ? `Airport pick-up/drop-off • ${vehicle.title}` : 'Airport pick-up/drop-off',
               transport_vehicle_id: data.vehicle_id,
             };
           }
@@ -520,10 +521,31 @@ export default function TripCart() {
       case 'tour':
       case 'tour_package': return <MapPin className="w-4 h-4" />;
       case 'transport_vehicle': return <Car className="w-4 h-4" />;
-      case 'airport_transfer_pricing': return <Car className="w-4 h-4" />;
+      case 'airport_transfer_pricing': return <Plane className="w-4 h-4" />;
       case 'transport_route': return <Car className="w-4 h-4" />;
       case 'transport_service': return <Car className="w-4 h-4" />;
       default: return <ShoppingBag className="w-4 h-4" />;
+    }
+  };
+
+  const getItemTypeBadgeLabel = (type: string) => {
+    switch (type) {
+      case 'property':
+        return 'Stay';
+      case 'tour':
+        return 'Tour';
+      case 'tour_package':
+        return 'Package';
+      case 'airport_transfer_pricing':
+        return 'Airport pick-up/drop-off';
+      case 'transport_vehicle':
+        return 'Car Rental';
+      case 'transport_route':
+        return 'Intercity Ride';
+      case 'transport_service':
+        return 'Transport';
+      default:
+        return type.replace(/_/g, ' ');
     }
   };
 
@@ -634,7 +656,7 @@ export default function TripCart() {
                             item.item_type === 'transport_route' && "bg-orange-500/90 text-white",
                             item.item_type === 'transport_service' && "bg-orange-500/90 text-white",
                           )}>
-                            {item.item_type === 'tour_package' ? 'Package' : item.item_type.replace('_', ' ').replace('transport ', '')}
+                            {getItemTypeBadgeLabel(item.item_type)}
                           </span>
                         </div>
                       </div>
