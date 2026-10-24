@@ -189,14 +189,14 @@ export default function BookingsPage() {
   };
 
   const totalAmount = searchResults.reduce((sum, b) => {
-    const gross = Number(b.checkout_requests?.total_amount || b.total_price || 0);
-    const from = b.checkout_requests?.currency || b.currency || "RWF";
+    const gross = Number(b.total_price || b.checkout_requests?.total_amount || 0);
+    const from = b.currency || b.checkout_requests?.currency || "RWF";
     return sum + convertForDisplay(gross, from);
   }, 0);
 
   const totalNetAfterPawaPay = searchResults.reduce((sum, b) => {
-    const gross = Number(b.checkout_requests?.total_amount || b.total_price || 0);
-    const from = b.checkout_requests?.currency || b.currency || "RWF";
+    const gross = Number(b.total_price || b.checkout_requests?.total_amount || 0);
+    const from = b.currency || b.checkout_requests?.currency || "RWF";
     const net = calculatePawaPayProcessing(gross).netAmount;
     return sum + convertForDisplay(net, from);
   }, 0);
@@ -315,16 +315,16 @@ export default function BookingsPage() {
                         <div className="text-right">
                           <p className="text-xl font-bold">
                             {(() => {
-                              const amount = Number(booking.checkout_requests?.total_amount || booking.total_price || 0);
-                              const from = booking.checkout_requests?.currency || booking.currency || 'RWF';
+                              const amount = Number(booking.total_price || booking.checkout_requests?.total_amount || 0);
+                              const from = booking.currency || booking.checkout_requests?.currency || 'RWF';
                               return formatMoney(convertForDisplay(amount, from), displayCurrency);
                             })()}
                           </p>
                           <p className="text-xs text-emerald-700 mt-1">
                             {(() => {
-                              const gross = Number(booking.checkout_requests?.total_amount || booking.total_price || 0);
+                              const gross = Number(booking.total_price || booking.checkout_requests?.total_amount || 0);
                               const net = calculatePawaPayProcessing(gross).netAmount;
-                              const from = booking.checkout_requests?.currency || booking.currency || 'RWF';
+                              const from = booking.currency || booking.checkout_requests?.currency || 'RWF';
                               return `Net after PawaPay: ${formatMoney(convertForDisplay(net, from), displayCurrency)}`;
                             })()}
                           </p>

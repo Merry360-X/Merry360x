@@ -460,6 +460,128 @@ async function createBookingsForPaidCheckout(supabase, checkoutData) {
         item.item_type === "transport_route" ||
         item.item_type === "transport_service";
 
+      // Derive the property stay dates from siblings in the cart (used as fallback for transfer dates)
+      const propertyItem = (checkoutData?.metadata?.items || []).find((i) => i.item_type === "property");
+      const stayCheckIn = propertyItem?.metadata?.check_in || null;
+      const stayCheckOut = propertyItem?.metadata?.check_out || null;
+
+      // Handle airport transfer pricing item: resolve vehicle and check if this order already has a transport booking for it
+      if (item.item_type === "airport_transfer_pricing") {
+        let vehicleId = null;
+        try {
+          const { data: pricingRow } = await supabase
+            .from("airport_transfer_pricing")
+            .select("vehicle_id")
+            .eq("id", item.reference_id)
+            .maybeSingle();
+          vehicleId = pricingRow?.vehicle_id || null;
+        } catch (e) {
+          console.warn("Error fetching airport_transfer_pricing vehicle_id:", e);
+        }
+
+        const resolvedVehicleId = vehicleId || item.transport_vehicle_id || item.reference_id;
+
+        // Check if an existing booking for this order and vehicle already exists (e.g. pickup was already inserted)
+        const { data: existingTransport } = await supabase
+          .from("bookings")
+          .select("id, total_price, check_in, check_out, special_requests, external_reference")
+          .eq("order_id", checkoutData.id)
+          .eq("transport_id", resolvedVehicleId)
+          .limit(1);
+
+        if (existingTransport && existingTransport.length > 0) {
+          // Merge this leg (e.g. drop-off) into the existing transport booking so the total price is accurate
+          // and both legs are clearly recorded without triggering DB duplicate constraints!
+          const existing = existingTransport[0];
+          const legPrice = Number(item.calculated_price || item.price || 0);
+          const newTotal = Number(existing.total_price || 0) + legPrice;
+          const newCheckOut = stayCheckOut || item.metadata?.check_out || existing.check_out;
+          const legLabel = item.metadata?.route_name || item.name || "Airport Transfer";
+          const updatedRequests = [existing.special_requests, `Leg 2: ${legLabel}`].filter(Boolean).join(" | ");
+          const combinedRefs = existing.external_reference ? `${existing.external_reference},${item.reference_id}` : item.reference_id;
+
+          await supabase
+            .from("bookings")
+            .update({
+              total_price: newTotal,
+              check_out: newCheckOut,
+              special_requests: updatedRequests,
+              external_reference: combinedRefs,
+            })
+            .eq("id", existing.id);
+
+          createdIds.push(existing.id);
+          continue;
+        }
+
+        // No prior transport booking in this order: prepare new booking row
+        const bookingData = {
+          guest_id: checkoutData.user_id,
+          guest_name: checkoutData.metadata?.guest_info?.name || checkoutData.name || null,
+          guest_email: checkoutData.email || checkoutData.metadata?.guest_info?.email || null,
+          guest_phone: checkoutData.metadata?.guest_info?.phone || checkoutData.phone || null,
+          order_id: checkoutData.id,
+          total_price: item.calculated_price || item.price,
+          currency: item.calculated_price_currency || item.currency || checkoutData.currency || "RWF",
+          payment_status: "paid",
+          payment_method: "flutterwave",
+          referral_code: checkoutData.referral_code || checkoutData.metadata?.referral_code || null,
+          guests: bookingDetails?.guests || item.metadata?.guests || 1,
+          review_token: crypto.randomUUID(),
+          booking_type: "transport",
+          transport_id: resolvedVehicleId,
+          external_reference: item.reference_id,
+          special_requests: item.metadata?.route_name || item.name || "Airport Transfer",
+          check_in:
+            bookingDetails?.check_in ||
+            item.metadata?.check_in ||
+            bookingDetails?.pickup_date ||
+            item.metadata?.pickup_date ||
+            stayCheckIn ||
+            new Date().toISOString().split("T")[0],
+          check_out:
+            bookingDetails?.check_out ||
+            item.metadata?.check_out ||
+            stayCheckOut ||
+            bookingDetails?.check_in ||
+            stayCheckIn ||
+            new Date().toISOString().split("T")[0],
+          status: "confirmed",
+          confirmation_status: null,
+        };
+
+        const { hostId } = await resolveCheckoutItemHostContext(supabase, item);
+        if (hostId) bookingData.host_id = hostId;
+
+        let inserted = null;
+        const { data: insData, error: insErr } = await supabase
+          .from("bookings")
+          .insert(bookingData)
+          .select("id, total_price, currency, guest_id")
+          .single();
+
+        if (insErr) {
+          console.error("Airport transfer booking insert error:", insErr.message);
+          const fallbackData = { ...bookingData };
+          delete fallbackData.referral_code;
+          const { data: fbData } = await supabase
+            .from("bookings")
+            .insert(fallbackData)
+            .select("id, total_price, currency, guest_id")
+            .single();
+          inserted = fbData;
+        } else {
+          inserted = insData;
+        }
+
+        if (inserted?.id) {
+          createdIds.push(inserted.id);
+          const refCode = checkoutData.referral_code || checkoutData.metadata?.referral_code;
+          if (refCode) await ensureAffiliateCommission(supabase, inserted, refCode);
+        }
+        continue;
+      }
+
       const relationField =
         item.item_type === "property"
           ? "property_id"
@@ -492,6 +614,7 @@ async function createBookingsForPaidCheckout(supabase, checkoutData) {
         referral_code: checkoutData.referral_code || checkoutData.metadata?.referral_code || null,
         guests: bookingDetails?.guests || item.metadata?.guests || 1,
         review_token: crypto.randomUUID(),
+        external_reference: item.reference_id,
       };
 
       const { hostId } = await resolveCheckoutItemHostContext(supabase, item);
@@ -532,38 +655,13 @@ async function createBookingsForPaidCheckout(supabase, checkoutData) {
         bookingData.check_in =
           bookingDetails?.check_in ||
           item.metadata?.check_in ||
+          stayCheckIn ||
           new Date().toISOString().split("T")[0];
         bookingData.check_out =
           bookingDetails?.check_out ||
           item.metadata?.check_out ||
+          stayCheckOut ||
           new Date().toISOString().split("T")[0];
-        bookingData.status = "confirmed";
-        bookingData.confirmation_status = null;
-      } else if (item.item_type === "airport_transfer_pricing") {
-        let vehicleId = null;
-        try {
-          const { data: pricingRow } = await supabase
-            .from("airport_transfer_pricing")
-            .select("vehicle_id")
-            .eq("id", item.reference_id)
-            .maybeSingle();
-          vehicleId = pricingRow?.vehicle_id || null;
-        } catch (e) {
-          console.warn("Error fetching airport_transfer_pricing vehicle_id:", e);
-        }
-
-        bookingData.booking_type = "transport";
-        bookingData.transport_id = vehicleId || item.reference_id;
-        bookingData.check_in =
-          bookingDetails?.check_in ||
-          item.metadata?.check_in ||
-          bookingDetails?.pickup_date ||
-          item.metadata?.pickup_date ||
-          new Date().toISOString().split("T")[0];
-        bookingData.check_out =
-          bookingDetails?.check_out ||
-          item.metadata?.check_out ||
-          bookingData.check_in;
         bookingData.status = "confirmed";
         bookingData.confirmation_status = null;
       } else if (item.item_type === "transport_route" || item.item_type === "transport_service") {
@@ -572,16 +670,19 @@ async function createBookingsForPaidCheckout(supabase, checkoutData) {
         bookingData.check_in =
           bookingDetails?.check_in ||
           item.metadata?.check_in ||
+          stayCheckIn ||
           new Date().toISOString().split("T")[0];
         bookingData.check_out =
           bookingDetails?.check_out ||
           item.metadata?.check_out ||
+          stayCheckOut ||
           bookingData.check_in;
         bookingData.status = "confirmed";
         bookingData.confirmation_status = null;
       } else {
         continue;
       }
+
 
       let inserted = null;
       const { data: insData, error: insErr } = await supabase

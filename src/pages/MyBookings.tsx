@@ -696,15 +696,18 @@ const MyBookings = () => {
       ? { minDays: daysUntilCheckIn, refundPct: 0 }
       : getRefundRule(policyKey, daysUntilCheckIn);
     const listedTotal = Number(booking.total_price || 0);
-    const checkoutTotal = Number(booking.checkout_requests?.total_amount || 0);
-    const checkoutBasePrice = Number(booking.checkout_requests?.base_price_amount || 0);
-    const checkoutServiceFee = Number(booking.checkout_requests?.service_fee_amount || 0);
+    const isCartOrder = Boolean(booking.order_id);
+    const checkoutTotal = isCartOrder ? listedTotal : Number(booking.checkout_requests?.total_amount || 0);
+    const checkoutBasePrice = isCartOrder ? listedTotal : Number(booking.checkout_requests?.base_price_amount || 0);
+    const checkoutServiceFee = isCartOrder ? 0 : Number(booking.checkout_requests?.service_fee_amount || 0);
     const refundableBase =
-      checkoutBasePrice > 0
-        ? checkoutBasePrice
-        : checkoutTotal > 0
-          ? Math.max(checkoutTotal - Math.max(checkoutServiceFee, 0), 0)
-          : listedTotal;
+      listedTotal > 0
+        ? listedTotal
+        : checkoutBasePrice > 0
+          ? checkoutBasePrice
+          : checkoutTotal > 0
+            ? Math.max(checkoutTotal - Math.max(checkoutServiceFee, 0), 0)
+            : listedTotal;
 
     const refundAmount = (refundableBase * rule.refundPct) / 100;
     return {
@@ -1677,8 +1680,8 @@ const MyBookings = () => {
                 });
               
               // Calculate total amount paid (from checkout_requests, fall back to booking total_price)
-              const totalPaid = orderBookings.reduce((sum, b) => {
-                return sum + (b.checkout_requests?.total_amount || Number(b.total_price) || 0);
+              const totalPaid = Number(firstBooking.checkout_requests?.total_amount) || orderBookings.reduce((sum, b) => {
+                return sum + (Number(b.total_price) || 0);
               }, 0);
               const effectivePaymentStatus = firstBooking.checkout_requests?.payment_status || firstBooking.payment_status || "pending";
               const paidCurrency = firstBooking.checkout_requests?.currency || "RWF";
@@ -2277,12 +2280,15 @@ const MyBookings = () => {
                             <div className="text-right shrink-0">
                               <p className="font-bold text-foreground text-base">
                                 {(() => {
-                                  const amt = Number(booking.checkout_requests?.total_amount || booking.total_price);
+                                  const bookingPrice = Number(booking.total_price || 0);
+                                  const amt = bookingPrice > 0
+                                    ? bookingPrice
+                                    : Number(booking.checkout_requests?.total_amount || 0);
                                   const fromCur = booking.booking_type === "property" && booking.properties?.currency
-                                    ? (booking.checkout_requests?.currency || booking.properties.currency)
+                                    ? (booking.properties.currency || booking.currency || booking.checkout_requests?.currency)
                                     : booking.booking_type === "tour" && booking.tour_packages?.currency
-                                      ? (booking.checkout_requests?.currency || booking.tour_packages.currency)
-                                      : String(booking.checkout_requests?.currency || booking.currency || "USD");
+                                      ? (booking.tour_packages.currency || booking.currency || booking.checkout_requests?.currency)
+                                      : String(booking.currency || booking.checkout_requests?.currency || "USD");
                                   const converted = convertAmount(amt, fromCur, currency, usdRates);
                                   return formatMoney(converted ?? amt, converted !== null ? currency : fromCur);
                                 })()}

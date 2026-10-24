@@ -721,12 +721,13 @@ export default function FinancialStaffDashboard() {
   }, [dashboardCurrency, usdRates]);
 
   const getBookingDisplayAmount = useCallback((booking: BookingRow) => {
+    const bookingPrice = Number(booking.total_price || 0);
+    if (bookingPrice > 0) {
+      return convertToDashboardCurrency(bookingPrice, booking.currency || booking.checkout_requests?.currency);
+    }
     const checkoutAmount = Number(booking.checkout_requests?.total_amount || 0);
     const checkoutCurrency = booking.checkout_requests?.currency || null;
-    if (checkoutAmount > 0) {
-      return convertToDashboardCurrency(checkoutAmount, checkoutCurrency);
-    }
-    return convertToDashboardCurrency(Number(booking.total_price || 0), booking.currency);
+    return convertToDashboardCurrency(checkoutAmount, checkoutCurrency);
   }, [convertToDashboardCurrency]);
 
   const revenueDisplay = useMemo(() => {
@@ -768,8 +769,9 @@ export default function FinancialStaffDashboard() {
   }, []);
 
   const getBookingFinancials = useCallback((booking: BookingRow) => {
-    const paidAmount = Number(booking.checkout_requests?.total_amount || booking.total_price || 0);
-    const paidCurrency = String(booking.checkout_requests?.currency || booking.currency || dashboardCurrency).toUpperCase();
+    const bookingPrice = Number(booking.total_price || 0);
+    const paidAmount = bookingPrice > 0 ? bookingPrice : Number(booking.checkout_requests?.total_amount || 0);
+    const paidCurrency = String(booking.currency || booking.checkout_requests?.currency || dashboardCurrency).toUpperCase();
     const serviceType = getBookingServiceType(booking);
     const financials = calculateBookingFinancialsFromGuestPaidTotal(paidAmount, serviceType);
 

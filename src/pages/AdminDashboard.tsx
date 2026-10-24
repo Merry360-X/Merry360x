@@ -593,11 +593,15 @@ const normalizeHostId = (value: unknown) => String(value || "").trim().toLowerCa
  * Falls back to deriving from the checkout/booking total via guest fee division.
  */
 const resolveListingSubtotalForBooking = (
-  booking: { booking_type?: string | null; property_id?: string | null; tour_id?: string | null; transport_id?: string | null; total_price?: number | null; checkout_requests?: { total_amount?: number | null; currency?: string | null; metadata?: { items?: any[]; discount_amount?: number } | null } | null; currency?: string | null },
+  booking: { booking_type?: string | null; property_id?: string | null; tour_id?: string | null; transport_id?: string | null; airport_transfer_pricing_id?: string | null; total_price?: number | null; order_id?: string | null; checkout_requests?: { total_amount?: number | null; currency?: string | null; metadata?: { items?: any[]; discount_amount?: number } | null } | null; currency?: string | null },
   serviceType: 'accommodation' | 'tour' | 'transport'
 ): { listingSubtotal: number; subtotalCurrency: string; paidCurrency: string } => {
-  const paidAmount = Number(booking.checkout_requests?.total_amount || booking.total_price || 0);
-  const paidCurrency = String(booking.checkout_requests?.currency || booking.currency || 'RWF').toUpperCase();
+  // Prioritize individual booking total_price over the full cart total_amount
+  const bookingPrice = Number(booking.total_price || 0);
+  const paidAmount = bookingPrice > 0
+    ? bookingPrice
+    : Number(booking.checkout_requests?.total_amount || 0);
+  const paidCurrency = String(booking.currency || booking.checkout_requests?.currency || 'RWF').toUpperCase();
   const guestFeePercent = getGuestFeePercent(serviceType);
 
   // Try checkout item matching (same approach as host dashboard)
@@ -608,19 +612,24 @@ const resolveListingSubtotalForBooking = (
       ? booking.property_id
       : bookingType === 'tour'
         ? booking.tour_id
-        : booking.transport_id;
+        : (booking.airport_transfer_pricing_id || booking.transport_id);
 
     const allowedItemTypes = bookingType === 'property'
       ? ['property']
       : bookingType === 'tour'
         ? ['tour', 'tour_package']
-        : ['transport_vehicle', 'transport'];
+        : ['transport_vehicle', 'transport', 'airport_transfer_pricing', 'transport_route', 'transport_service'];
 
     if (targetRefId) {
       const matched = items.find((item: any) => {
         const itemType = String(item?.item_type || '').toLowerCase();
         const itemRef = String(item?.reference_id || '');
-        return allowedItemTypes.includes(itemType) && itemRef === String(targetRefId);
+        if (!allowedItemTypes.includes(itemType)) return false;
+        if (itemRef === String(targetRefId)) return true;
+        if (booking.airport_transfer_pricing_id && itemRef === String(booking.airport_transfer_pricing_id)) return true;
+        if ((booking as any).external_reference && String((booking as any).external_reference).includes(itemRef)) return true;
+        if (booking.transport_id && itemRef === String(booking.transport_id)) return true;
+        return false;
       });
 
       if (matched) {
@@ -639,7 +648,7 @@ const resolveListingSubtotalForBooking = (
     }
   }
 
-  // Fallback: derive listing subtotal from paid amount via guest fee
+  // Fallback: derive listing subtotal from booking total_price via guest fee
   return {
     listingSubtotal: Math.max(0, paidAmount / (1 + guestFeePercent / 100)),
     subtotalCurrency: paidCurrency,
@@ -1871,9 +1880,9 @@ export default function AdminDashboard() {
       const regionLabel = getBookingRegionLabel(booking as BookingRow);
       regionCounts.set(regionLabel, (regionCounts.get(regionLabel) || 0) + 1);
 
-      const amount = Number(booking?.checkout_requests?.total_amount || booking?.total_price || 0);
+      const amount = Number(booking?.total_price || 0) || Number(booking?.checkout_requests?.total_amount || 0);
       const amountCurrency = String(
-        booking?.checkout_requests?.currency || booking?.currency || "RWF"
+        booking?.currency || booking?.checkout_requests?.currency || "RWF"
       ).toUpperCase();
       const amountRwf = toRwfAmount(amount, amountCurrency);
 
@@ -3772,8 +3781,9 @@ For support, contact: support@merry360x.com
             ? "tour"
             : "transport";
 
-      const paidAmount = Math.max(0, Number(booking.checkout_requests?.total_amount || booking.total_price || 0));
-      const paidCurrency = String(booking.checkout_requests?.currency || booking.currency || "RWF").toUpperCase();
+      const bookingPrice = Number(booking.total_price || 0);
+      const paidAmount = Math.max(0, bookingPrice > 0 ? bookingPrice : Number(booking.checkout_requests?.total_amount || 0));
+      const paidCurrency = String(booking.currency || booking.checkout_requests?.currency || "RWF").toUpperCase();
 
       // Use checkout-level discount in checkout currency to avoid cross-currency item mismatches.
       const guestFeePercent = serviceType === "accommodation"
@@ -3893,8 +3903,9 @@ For support, contact: support@merry360x.com
               ? "tour"
               : "transport";
 
-        const paidAmount = Number(booking.checkout_requests?.total_amount || booking.total_price || 0);
-        const paidCurrency = String(booking.checkout_requests?.currency || booking.currency || "RWF").toUpperCase();
+        const bookingPrice = Number(booking.total_price || 0);
+        const paidAmount = bookingPrice > 0 ? bookingPrice : Number(booking.checkout_requests?.total_amount || 0);
+        const paidCurrency = String(booking.currency || booking.checkout_requests?.currency || "RWF").toUpperCase();
         if (!(paidAmount > 0)) return totals;
 
         const financials = calculateBookingFinancialsFromGuestPaidTotal(paidAmount, serviceType);
@@ -3987,8 +3998,9 @@ For support, contact: support@merry360x.com
             ? "tour"
             : "transport";
 
-      const paidAmount = Number(booking.checkout_requests?.total_amount || booking.total_price || 0);
-      const paidCurrency = String(booking.checkout_requests?.currency || booking.currency || "RWF").toUpperCase();
+      const bookingPrice = Number(booking.total_price || 0);
+      const paidAmount = bookingPrice > 0 ? bookingPrice : Number(booking.checkout_requests?.total_amount || 0);
+      const paidCurrency = String(booking.currency || booking.checkout_requests?.currency || "RWF").toUpperCase();
       if (!(paidAmount > 0)) return;
 
       const financials = calculateBookingFinancialsFromGuestPaidTotal(paidAmount, serviceType);
@@ -4192,26 +4204,32 @@ For support, contact: support@merry360x.com
                 ? booking.transport_vehicles.currency
                 : booking.currency || "RWF";
 
-        const checkoutAmount = Number(booking.checkout_requests?.total_amount || 0);
-        const checkoutCurrency = String(booking.checkout_requests?.currency || booking.currency || listingSourceCurrency || "RWF");
+        const bookingPrice = Number(booking.total_price || 0);
+        const checkoutAmount = bookingPrice > 0 ? bookingPrice : Number(booking.checkout_requests?.total_amount || 0);
+        const checkoutCurrency = String(booking.currency || booking.checkout_requests?.currency || listingSourceCurrency || "RWF");
         const checkoutItems = booking.checkout_requests?.metadata?.items;
         const bookingTypeForItem = String(booking.booking_type || "").toLowerCase();
         const targetReferenceId = bookingTypeForItem === "property"
           ? booking.property_id
           : bookingTypeForItem === "tour"
             ? booking.tour_id
-            : booking.transport_id;
+            : ((booking as any).airport_transfer_pricing_id || booking.transport_id);
         const allowedItemTypes = bookingTypeForItem === "property"
           ? ["property"]
           : bookingTypeForItem === "tour"
             ? ["tour", "tour_package"]
-            : ["transport_vehicle", "transport"];
+            : ["transport_vehicle", "transport", "airport_transfer_pricing", "transport_route", "transport_service"];
 
         const matchedItem = Array.isArray(checkoutItems) && targetReferenceId
           ? checkoutItems.find((item: any) => {
               const itemType = String(item?.item_type || "").toLowerCase();
               const itemReferenceId = String(item?.reference_id || "");
-              return allowedItemTypes.includes(itemType) && itemReferenceId === String(targetReferenceId);
+              if (!allowedItemTypes.includes(itemType)) return false;
+              if (itemReferenceId === String(targetReferenceId)) return true;
+              if ((booking as any).airport_transfer_pricing_id && itemReferenceId === String((booking as any).airport_transfer_pricing_id)) return true;
+              if ((booking as any).external_reference && String((booking as any).external_reference).includes(itemReferenceId)) return true;
+              if (booking.transport_id && itemReferenceId === String(booking.transport_id)) return true;
+              return false;
             })
           : null;
 
@@ -4225,9 +4243,11 @@ For support, contact: support@merry360x.com
 
         const listingAfterDiscountRaw = matchedItem
           ? Math.max(0, (itemPrice * itemQuantity) - itemDiscount)
-          : checkoutAmount > 0
-            ? Math.max(0, checkoutAmount / (1 + getGuestFeePercent(serviceType) / 100))
-            : Math.max(0, Number(booking.total_price || 0));
+          : bookingPrice > 0
+            ? Math.max(0, bookingPrice / (1 + getGuestFeePercent(serviceType) / 100))
+            : checkoutAmount > 0
+              ? Math.max(0, checkoutAmount / (1 + getGuestFeePercent(serviceType) / 100))
+              : 0;
 
         const listingAfterDiscountCurrency = String(
           matchedItem?.calculated_price_currency || checkoutCurrency || listingSourceCurrency || "RWF"
@@ -5195,16 +5215,17 @@ For support, contact: support@merry360x.com
                           <TableCell className="font-medium">
                             {formatMoney(
                               toRwfAmount(
-                                Number(b.checkout_requests?.total_amount || b.total_price || 0),
+                                Number(b.total_price || b.checkout_requests?.total_amount || 0),
                                 String(
-                                  b.checkout_requests?.currency ||
+                                  b.currency ||
+                                    b.checkout_requests?.currency ||
                                     (b.booking_type === "property" && b.properties?.currency
                                       ? b.properties.currency
                                       : b.booking_type === "tour" && b.tour_packages?.currency
                                         ? b.tour_packages.currency
                                         : b.booking_type === "transport" && b.transport_vehicles?.currency
                                           ? b.transport_vehicles.currency
-                                          : b.currency || "RWF")
+                                          : "RWF")
                                 )
                               ),
                               "RWF"
@@ -6749,9 +6770,12 @@ For support, contact: support@merry360x.com
                               ? b.transport_vehicles.currency
                               : b.currency || "RWF";
 
-                      const paymentAmountSource = Number(b.checkout_requests?.total_amount || b.total_price || 0);
-                      const paymentCurrencySource = String(b.checkout_requests?.currency || listingCurrency || "RWF");
+                      // Use per-booking total_price (not the full cart total_amount) for individual row amounts
+                      const paymentCurrencySource = String(b.currency || b.checkout_requests?.currency || listingCurrency || "RWF");
+                      const paymentAmountSource = Number(b.total_price || 0);
+                      const cartTotalSource = Number(b.checkout_requests?.total_amount || b.total_price || 0);
                       const paymentAmountRwf = toRwfAmount(paymentAmountSource, paymentCurrencySource);
+                      const isPartOfCart = b.order_id && cartTotalSource !== paymentAmountSource;
                       const paymentMethod = b.checkout_requests?.payment_method || b.payment_method || "—";
                       const effectivePaymentStatus = getBookingPaymentStatus(b) || null;
                       const bookingType = String(b.booking_type || "").toLowerCase();
@@ -6885,7 +6909,9 @@ For support, contact: support@merry360x.com
                         <TableCell>
                           <div className="space-y-1 text-sm whitespace-nowrap">
                             <div>
-                              <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Stay</p>
+                              <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                                {bookingType === "transport" ? "Transfer / Ride" : bookingType === "tour" ? "Tour Date" : "Stay"}
+                              </p>
                               <p className="text-muted-foreground">{b.check_in} → {b.check_out}</p>
                             </div>
                             <div>
@@ -6900,6 +6926,11 @@ For support, contact: support@merry360x.com
                             <div className="font-medium whitespace-nowrap">
                               {formatMoney(paymentAmountRwf, "RWF")}
                             </div>
+                            {isPartOfCart && (
+                              <div className="text-[10px] text-muted-foreground">
+                                Cart total: {formatMoney(toRwfAmount(cartTotalSource, String(b.checkout_requests?.currency || paymentCurrencySource)), "RWF")}
+                              </div>
+                            )}
                             <div className="text-xs text-muted-foreground">Method: {paymentMethod}</div>
                             <PaymentStatusBadge status={effectivePaymentStatus} />
                             {(refundRequestRefs.has(String(b.id || "").toLowerCase()) || (b.order_id && refundRequestRefs.has(String(b.order_id).toLowerCase()))) && (
@@ -8675,27 +8706,33 @@ For support, contact: support@merry360x.com
                         ? selectedBooking.property_id
                         : bookingTypeForItem === "tour"
                           ? selectedBooking.tour_id
-                          : selectedBooking.transport_id;
+                          : ((selectedBooking as any).airport_transfer_pricing_id || selectedBooking.transport_id);
                       const allowedItemTypes = bookingTypeForItem === "property"
                         ? ["property"]
                         : bookingTypeForItem === "tour"
                           ? ["tour", "tour_package"]
-                          : ["transport_vehicle", "transport"];
+                          : ["transport_vehicle", "transport", "airport_transfer_pricing", "transport_route", "transport_service"];
 
                       const matchedItem = Array.isArray(checkoutItems) && targetReferenceId
                         ? checkoutItems.find((item: any) => {
                             const itemType = String(item?.item_type || "").toLowerCase();
                             const itemReferenceId = String(item?.reference_id || "");
-                            return allowedItemTypes.includes(itemType) && itemReferenceId === String(targetReferenceId);
+                            if (!allowedItemTypes.includes(itemType)) return false;
+                            if (itemReferenceId === String(targetReferenceId)) return true;
+                            if ((selectedBooking as any).airport_transfer_pricing_id && itemReferenceId === String((selectedBooking as any).airport_transfer_pricing_id)) return true;
+                            if ((selectedBooking as any).external_reference && String((selectedBooking as any).external_reference).includes(itemReferenceId)) return true;
+                            if (selectedBooking.transport_id && itemReferenceId === String(selectedBooking.transport_id)) return true;
+                            return false;
                           })
                         : null;
 
+                      const bookingPrice = Number(selectedBooking.total_price || 0);
                       const checkoutAmount = Math.max(
                         0,
-                        Number(selectedBooking.checkout_requests?.total_amount || selectedBooking.total_price || 0)
+                        bookingPrice > 0 ? bookingPrice : Number(selectedBooking.checkout_requests?.total_amount || 0)
                       );
                       const paidCurrency = String(
-                        matchedItem?.calculated_price_currency || selectedBooking.checkout_requests?.currency || listingSourceCurrency || "RWF"
+                        matchedItem?.calculated_price_currency || selectedBooking.currency || selectedBooking.checkout_requests?.currency || listingSourceCurrency || "RWF"
                       );
 
                       const matchedItemQuantity = Math.max(1, Number(matchedItem?.quantity || 1));
@@ -8707,9 +8744,11 @@ For support, contact: support@merry360x.com
 
                       const listingAfterDiscountRaw = matchedItem
                         ? Math.max(0, (matchedItemPrice * matchedItemQuantity) - matchedItemDiscount)
-                        : checkoutAmount > 0
-                          ? Math.max(0, checkoutAmount / (1 + getGuestFeePercent(serviceType) / 100))
-                          : Math.max(0, Number(selectedBooking.total_price || 0));
+                        : bookingPrice > 0
+                          ? Math.max(0, bookingPrice / (1 + getGuestFeePercent(serviceType) / 100))
+                          : checkoutAmount > 0
+                            ? Math.max(0, checkoutAmount / (1 + getGuestFeePercent(serviceType) / 100))
+                            : 0;
 
                       const listingBeforeDiscountRaw = listingAfterDiscountRaw + discountRaw;
                       const beforeDiscountBreakdown = calculateBookingFinancialsFromDiscountedListing(
