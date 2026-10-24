@@ -41,3 +41,5 @@ archive/
 
 # Flutter env
 merry360x_flutter/env
+*.tsbuildinfo
+

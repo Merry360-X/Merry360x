@@ -20,8 +20,8 @@ export const DISPLAY_CURRENCIES: Currency[] = [
   { code: "CNY", name: "Chinese Yuan", symbol: "¥" },
 ];
 
-// Currency select options for forms
 export const CURRENCY_OPTIONS = DISPLAY_CURRENCIES.map(c => ({
+  code: c.code,
   value: c.code,
   label: `(${c.symbol}) ${c.code}`,
   symbol: c.symbol,

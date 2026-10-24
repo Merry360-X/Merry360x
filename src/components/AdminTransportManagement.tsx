@@ -462,6 +462,7 @@ export function AdminTransportManagement({
                   ) : (
                     filteredRoutes.map((r) => {
                       const details = calculateRouteDetails(r.from_location, r.to_location);
+                      const isInlineEditing = inlinePriceEditId === r.id;
                       return (
                         <TableRow key={r.id} className="hover:bg-muted/30 transition-colors">
                           <TableCell>
@@ -826,8 +827,8 @@ export function AdminTransportManagement({
                   </SelectTrigger>
                   <SelectContent>
                     {CURRENCY_OPTIONS.map((c) => (
-                      <SelectItem key={c.code} value={c.code}>
-                        {c.code} ({c.symbol})
+                      <SelectItem key={c.value} value={c.value}>
+                        {c.label}
                       </SelectItem>
                     ))}
                   </SelectContent>
